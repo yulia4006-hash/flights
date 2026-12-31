@@ -24,24 +24,18 @@ label{display:flex;gap:8px;align-items:center;margin-top:8px}label input{width:a
 .times b{display:block;font-size:36px;line-height:1.1}.ok{color:#2e8b57}.late{color:#d63c2f}s{color:var(--mut);font-size:15px}
 .badge{display:inline-block;background:#f2c94c;color:#14213d;border-radius:8px;padding:2px 8px;font-weight:700}
 .pick{margin-bottom:8px;text-align:left}
+dialog{width:100%;max-width:520px;max-height:92vh;border:0;border-radius:24px;padding:16px;background:var(--bg);color:var(--ink)}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.f label{display:block;margin:0;font-size:13px;color:var(--mut)}
+h3{margin:14px 0 0;font-size:16px}.top{display:flex;justify-content:space-between;align-items:center}
+.li{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:6px 0}
 </style></head><body>
 <h1>Мои рейсы</h1>
 <select id="year"></select>
 <div class="card stats" id="stats" style="margin-top:10px"></div>
-<div class="card" id="cities"></div>
-<h2 id="ft">Добавить рейс</h2>
-<form class="card" id="form">
-<div class="row"><input name="num" placeholder="Номер, VJ771" required><input name="date" type="date" required></div>
-<button type="button" class="main" id="find">Найти рейс</button>
-<p class="m" id="msg">Или заполните вручную:</p><div id="picks"></div>
-<div class="row"><input name="from" placeholder="Откуда (HAN)" required maxlength="3"><input name="to" placeholder="Куда (CXR)" required maxlength="3"></div>
-<div class="row"><input name="fromCity" placeholder="Город вылета"><input name="toCity" placeholder="Город прилёта"></div>
-<div class="row"><input name="dep" placeholder="Вылет 21:15"><input name="arr" placeholder="Посадка 23:05"></div>
-<div class="row"><input name="airline" placeholder="Авиакомпания"><input name="plane" placeholder="Тип борта"></div>
-<div class="row"><input name="reg" placeholder="Бортовой номер"><input name="min" type="number" placeholder="Минут в пути"></div>
-<label><input type="checkbox" name="transit">Город прилёта — транзит, в город не выходила</label>
-<div class="row" style="margin-top:10px"><button class="main">Сохранить рейс</button></div>
-</form>
+<div class="card" id="cities"></div><div class="card" id="more"></div>
+<button class="main" id="add">+ Добавить рейс</button>
+<dialog id="dlg"><div class="top"><b id="ft"></b><button type="button" class="link" id="close">Закрыть</button></div>
+<form id="form"><div class="f"><label>Номер рейса<input name="num" required></label><label>Дата<input name="date" type="date" required></label></div><button type="button" id="find">Найти / обновить с табло</button><p class="m" id="msg"></p><div id="picks"></div><h3>Вылет</h3><div class="f"><label>Код аэропорта<input name="from" required maxlength="3"></label><label>Город<input name="fromCity" ></label><label>Страна<input name="fromCountry" ></label><label>Терминал<input name="tdep" ></label><label>По расписанию<input name="sdep" type="time"></label><label>Фактически<input name="dep" type="time"></label><label>Стойка регистрации<input name="checkin" ></label><label>Выход<input name="gate" ></label></div><h3>Прилёт</h3><div class="f"><label>Код аэропорта<input name="to" required maxlength="3"></label><label>Город<input name="toCity" ></label><label>Страна<input name="toCountry" ></label><label>Терминал<input name="tarr" ></label><label>По расписанию<input name="sarr" type="time"></label><label>Фактически<input name="arr" type="time"></label><label>Выход<input name="agate" ></label><label>Багажная лента<input name="belt" ></label></div><h3>Самолёт</h3><div class="f"><label>Авиакомпания<input name="airline" ></label><label>Тип борта<input name="plane" ></label><label>Бортовой номер<input name="reg" ></label><label>Минут в пути<input name="min" type="number" min="0"></label><label>Статус<input name="status" ></label><label>Место<input name="seat" ></label></div><label><input type="checkbox" name="transit">Транзит: в город прилёта не выходила</label><div class="row" style="margin-top:12px"><button class="main">Сохранить рейс</button></div><button type="button" class="link" id="del">Удалить рейс</button></form></dialog>
 <h2>Рейсы</h2><div id="list"></div>
 <h2>Настройки</h2>
 <div class="card"><input id="key" type="password" placeholder="Ключ RapidAPI (AeroDataBox)">
@@ -51,41 +45,49 @@ label{display:flex;gap:8px;align-items:center;margin-top:8px}label input{width:a
 const $=id=>document.getElementById(id), f=$('form'), E=f.elements;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
-const AP={HAN:[21.22,105.81,'Ханой'],CXR:[12,109.22,'Нячанг'],HKG:[22.31,113.91,'Гонконг'],CAN:[23.39,113.3,'Гуанчжоу'],BKK:[13.69,100.75,'Бангкок'],DMK:[13.91,100.61,'Бангкок'],SGN:[10.82,106.66,'Хошимин'],KTI:[11.36,104.92,'Пномпень'],VTE:[17.99,102.56,'Вьентьян']};
+const AP={HAN:[21.22,105.81,'Ханой','Вьетнам'],CXR:[12,109.22,'Нячанг','Вьетнам'],HKG:[22.31,113.91,'Гонконг','Гонконг'],CAN:[23.39,113.3,'Гуанчжоу','Китай'],BKK:[13.69,100.75,'Бангкок','Таиланд'],DMK:[13.91,100.61,'Бангкок','Таиланд'],SGN:[10.82,106.66,'Хошимин','Вьетнам'],KTI:[11.36,104.92,'Пномпень','Камбоджа'],VTE:[17.99,102.56,'Вьентьян','Лаос']};
 let flights=load('flights',[]), found={}, editing=null;
 const save=()=>{try{localStorage.setItem('flights',JSON.stringify(flights))}catch{alert('Не удалось сохранить')}};
 const km=x=>{if(x.km)return x.km;const a=x.a||AP[x.from],b=x.b||AP[x.to];if(!a||!b)return 0;const r=Math.PI/180,h=Math.sin((b[0]-a[0])*r/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2;return 12742*Math.asin(Math.sqrt(h))};
 const city=(x,s)=>x[s+'City']||AP[x[s]]?.[2]||x[s];
+const country=(x,s)=>x[s+'Country']||AP[x[s]]?.[3]||'';
+const mm=v=>+v.slice(0,2)*60+ +v.slice(3,5);
+const diff=(t,st)=>t&&st?(mm(t)-mm(st)+2160)%1440-720:0;
+const hm=m=>Math.floor(m/60)+' ч '+m%60+' мин';
+const ru=d=>d.split('-').reverse().join('.');
+function tally(title,arr){const c={};arr.filter(Boolean).forEach(v=>c[v]=(c[v]||0)+1);
+ return `<h3>${title}</h3>`+(Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<div class="li"><span>${esc(k)}</span><b>${n}</b></div>`).join('')||'<p class="m">пока нет данных</p>')}
 function render(){
  const years=[...new Set(flights.map(x=>x.date.slice(0,4)))].sort().reverse(), cur=$('year').value;
  $('year').innerHTML='<option value="">За всё время</option>'+years.map(y=>`<option${y==cur?' selected':''}>${y}</option>`).join('');
- const list=flights.filter(x=>x.date.startsWith($('year').value)).sort((a,b)=>(b.date+b.dep).localeCompare(a.date+a.dep));
- const mins=list.reduce((s,x)=>s+(+x.min||0),0);
+ const list=flights.filter(x=>x.date.startsWith($('year').value)).sort((a,b)=>(b.date+(b.sdep||b.dep)).localeCompare(a.date+(a.sdep||a.dep)));
  const stat=(v,n)=>`<div><b>${v}</b><small>${n}</small></div>`;
- $('stats').innerHTML=stat(list.length,'рейсов')+stat(Math.round(list.reduce((s,x)=>s+km(x),0)).toLocaleString('ru'),'км')+stat(Math.floor(mins/60)+' ч '+mins%60+' м','в воздухе')+stat(new Set(list.flatMap(x=>[x.from,x.to])).size,'аэропортов')+stat(new Set(list.map(x=>x.airline).filter(Boolean)).size,'авиакомпаний');
- const trans=new Set(list.filter(x=>x.transit).map(x=>city(x,'to'))), seen=new Set();
- list.forEach(x=>{if(!x.transit)seen.add(city(x,'to'));if(!trans.has(city(x,'from')))seen.add(city(x,'from'))});
- const stops=list.filter(x=>x.transit);
- $('cities').innerHTML=`<b>Была в городе: ${seen.size}</b><div>${esc([...seen].join(', '))}</div><p><b>Транзитных остановок: ${stops.length}</b><br><span class="m">${esc(stops.map(x=>city(x,'to')+' '+x.date.split('-').reverse().join('.')).join(', ')||'пока нет')}</span></p>`;
- $('list').innerHTML=list.map(x=>`<div class="card"><small>${esc(x.airline)} ${esc(x.num)}, ${esc(x.date.split('-').reverse().join('.'))}</small>
+ const stops=list.filter(x=>x.transit), trans=new Set(stops.map(x=>x.to)), seen=new Map(), all=new Map();
+ list.forEach(x=>['from','to'].forEach(e=>{const v=[city(x,e),country(x,e)];all.set(x[e],v);if(e=='to'?!x.transit:!trans.has(x.from))seen.set(x[e],v)}));
+ const uniq=(m,i)=>[...new Set([...m.values()].map(v=>v[i]).filter(Boolean))];
+ const cities=uniq(seen,0), countries=uniq(seen,1), only=uniq(all,1).filter(c=>!countries.includes(c)), noC=[...all].filter(([k,v])=>!v[1]).map(([k])=>k);
+ $('stats').innerHTML=stat(list.length,'рейсов')+stat(Math.round(list.reduce((s,x)=>s+km(x),0)).toLocaleString('ru'),'км')+stat(hm(list.reduce((s,x)=>s+(+x.min||0),0)),'в воздухе')+stat(countries.length,'стран и территорий')+stat(cities.length,'городов')+stat(all.size,'аэропортов');
+ $('cities').innerHTML=`<b>Страны:</b> ${esc(countries.join(', '))}<p class="m">Только транзит: ${esc(only.join(', ')||'нет')}${noC.length?'<br>Не указана страна: '+esc(noC.join(', ')):''}</p><b>Города:</b> ${esc(cities.join(', '))}<p><b>Транзитных остановок: ${stops.length}</b><br><span class="m">${esc(stops.map(x=>city(x,'to')+' '+ru(x.date)).join(', '))}</span></p>`;
+ const late=(t,st)=>{const d=list.map(x=>diff(x[t],x[st])).filter(d=>d>0);return `${d.length}, всего ${hm(d.reduce((a,b)=>a+b,0))}`};
+ $('more').innerHTML=`<b>Задержки вылета:</b> ${late('dep','sdep')}<br><b>Задержки прилёта:</b> ${late('arr','sarr')}`+tally('Типы бортов',list.map(x=>x.plane))+tally('Авиакомпании',list.map(x=>x.airline));
+ $('list').innerHTML=list.map(x=>`<div class="card"><div class="top"><small>${esc(x.airline)} ${esc(x.num)}, ${esc(ru(x.date))}</small><button class="link" data-e="${x.id}">Изменить</button></div>
  <div class="route">${esc(city(x,'from'))}<i></i>${esc(city(x,'to'))}</div>
  ${x.status?`<div class="m">Статус: ${esc(x.status)}</div>`:''}
- <div class="times">${side(x,'from','dep','sdep','tdep','gate')}${side(x,'to','arr','sarr','tarr','')}</div>
- ${x.belt?`<span class="badge">Багаж: лента ${esc(x.belt)}</span><br>`:''}
- <small>${esc([x.min&&Math.floor(x.min/60)+' ч '+x.min%60+' м',Math.round(km(x))+' км',x.plane,x.reg].filter(Boolean).join(', '))}</small>
- <label><input type="checkbox" data-t="${x.id}"${x.transit?' checked':''}>Транзит в ${esc(city(x,'to'))}</label>
- <button class="link" data-r="${x.id}">Обновить с табло</button><button class="link" data-e="${x.id}">Изменить</button><button class="link" data-d="${x.id}">Удалить</button></div>`).join('')||'<p class="m">Пока пусто. Добавьте рейс или загрузите копию.</p>';
+ <div class="times">${side(x,'from','dep','sdep',[['Терминал',x.tdep],['стойка',x.checkin],['выход',x.gate]])}${side(x,'to','arr','sarr',[['Терминал',x.tarr],['выход',x.agate]])}</div>
+ ${x.belt?`<span class="badge">Багаж: лента ${esc(x.belt)}</span> `:''}${x.transit?'<span class="badge">Транзит</span>':''}<br>
+ <small>${esc([x.min&&hm(+x.min),km(x)&&Math.round(km(x))+' км',x.plane,x.reg,x.seat&&'место '+x.seat].filter(Boolean).join(', '))}</small></div>`).join('')||'<p class="m">Пока пусто. Добавьте рейс или загрузите копию.</p>';
 }
-function side(x,end,t,st,term,gate){
- let cls='',old='',note='';
- if(x[t]&&x[st]){const m=v=>+v.slice(0,2)*60+ +v.slice(3,5);const d=(m(x[t])-m(x[st])+2160)%1440-720;cls=d>0?'late':'ok';if(d){old=`<s>${esc(x[st])}</s>`;note=(d>0?'позже на ':'раньше на ')+Math.abs(d)+' мин'}}
- return `<div><small>${esc(x[end])}</small><b class="${cls}">${esc(x[t]||'--:--')}</b>${old} <small class="${cls}">${note}</small><br><small>${esc([x[term]&&'Терминал '+x[term],gate&&x[gate]&&'выход '+x[gate]].filter(Boolean).join(', '))}</small></div>`;
+function side(x,end,t,st,info){
+ const d=diff(x[t],x[st]), cls=x[t]&&x[st]?(d>0?'late':'ok'):'';
+ return `<div><small>${esc(x[end])}</small><b class="${cls}">${esc(x[t]||x[st]||'--:--')}</b>${d?`<s>${esc(x[st])}</s> <small class="${cls}">${d>0?'позже':'раньше'} на ${Math.abs(d)} мин</small>`:''}<br><small>${esc(info.filter(i=>i[1]).map(i=>i.join(' ')).join(', '))}</small></div>`;
 }
-$('list').onclick=async e=>{const r=e.target.dataset.r;if(r)return refresh(flights.find(x=>x.id==r),e.target);const {t,e:ed,d}=e.target.dataset, x=flights.find(x=>x.id==(t||ed||d));if(!x)return;
- if(t){x.transit=e.target.checked}
- else if(d){if(e.target.textContent!='Точно удалить?'){e.target.textContent='Точно удалить?';return}flights=flights.filter(y=>y!==x)}
- else{editing=x.id;found={km:x.km,a:x.a,b:x.b};for(const k of E)if(k.name)k.type=='checkbox'?k.checked=!!x[k.name]:k.value=x[k.name]??'';$('ft').textContent='Изменить рейс';$('ft').scrollIntoView();return}
- save();render()};
+function open_(x){f.reset();$('picks').innerHTML='';say('');editing=x?.id??null;found=x?{km:x.km,a:x.a,b:x.b}:{};
+ if(x)for(const k of E)if(k.name)k.type=='checkbox'?k.checked=!!x[k.name]:k.value=x[k.name]??(k.name.endsWith('Country')?country(x,k.name.slice(0,-7)):'');
+ $('ft').textContent=x?'Изменить рейс':'Новый рейс';$('del').hidden=!x;$('del').textContent='Удалить рейс';$('dlg').showModal()}
+$('add').onclick=()=>open_();
+$('close').onclick=()=>$('dlg').close();
+$('list').onclick=e=>{const x=flights.find(x=>x.id==e.target.dataset.e);if(x)open_(x)};
+$('del').onclick=()=>{if($('del').textContent!='Точно удалить?'){$('del').textContent='Точно удалить?';return}flights=flights.filter(y=>y.id!=editing);save();$('dlg').close();render()};
 async function lookup(num,date){
  const key=$('key').value.trim();
  if(!key)throw 'Сначала вставьте ключ в «Настройках» внизу.';
@@ -98,13 +100,14 @@ function parse(x){
  const P=x.departure,A=x.arrival,sch=s=>s.scheduledTime||{},t=s=>s.runwayTime||s.revisedTime||sch(s);
  const ll=s=>s.airport.location&&[s.airport.location.lat,s.airport.location.lon], hm=v=>v.local?.slice(11,16);
  const ms=new Date(t(A).utc?.replace(' ','T'))-new Date(t(P).utc?.replace(' ','T'));
- const o={from:P.airport.iata,to:A.airport.iata,fromCity:AP[P.airport.iata]?.[2]||P.airport.municipalityName,toCity:AP[A.airport.iata]?.[2]||A.airport.municipalityName,
+ const cn=c=>c&&new Intl.DisplayNames('ru',{type:'region'}).of(c.toUpperCase());
+ const o={fromCountry:cn(P.airport.countryCode),toCountry:cn(A.airport.countryCode),checkin:P.checkInDesk,agate:A.gate,from:P.airport.iata,to:A.airport.iata,fromCity:AP[P.airport.iata]?.[2]||P.airport.municipalityName,toCity:AP[A.airport.iata]?.[2]||A.airport.municipalityName,
  dep:hm(t(P)),arr:hm(t(A)),sdep:hm(sch(P)),sarr:hm(sch(A)),tdep:P.terminal,tarr:A.terminal,gate:P.gate,belt:A.baggageBelt,status:x.status,
  airline:x.airline?.name,plane:x.aircraft?.model,reg:x.aircraft?.reg,min:ms>0?ms/60000:'',km:x.greatCircleDistance?.km,a:ll(P),b:ll(A)};
  return Object.fromEntries(Object.entries(o).filter(([k,v])=>v!=null&&v!==''));
 }
 const say=t=>$('msg').textContent=t;
-function apply(o){for(const k of E)if(k.name&&!['num','date','transit'].includes(k.name))k.value=o[k.name]??'';found=o;$('picks').innerHTML='';say('Проверьте и сохраните.')}
+function apply(o){for(const k in o)if(E[k])E[k].value=o[k];found={...found,...o};$('picks').innerHTML='';say('Проверьте и сохраните.')}
 $('find').onclick=async()=>{
  if(!E.num.value||!E.date.value)return say('Укажите номер рейса и дату.');
  say('Ищу…');$('picks').innerHTML='';
@@ -115,18 +118,11 @@ $('find').onclick=async()=>{
   all.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='pick';b.textContent=`${o.fromCity||o.from} ${o.dep||''} → ${o.toCity||o.to} ${o.arr||''}`;b.onclick=()=>apply(o);$('picks').append(b)});
  }catch(e){say(typeof e=='string'?e:'Не получилось связаться с сервисом.')}
 };
-async function refresh(x,btn){
- btn.textContent='Обновляю…';
- try{const o=(await lookup(x.num,x.date)).find(o=>o.from==x.from&&o.to==x.to);
-  if(!o){btn.textContent='Сервис не нашёл этот рейс';return}
-  Object.assign(x,o);save();render();
- }catch(e){btn.textContent=typeof e=='string'?e:'Нет связи с сервисом'}
-}
 f.onsubmit=e=>{e.preventDefault();
  const prev=flights.find(y=>y.id==editing);const x={...prev,id:editing||Date.now(),...found,...Object.fromEntries(new FormData(f)),transit:E.transit.checked};
  const old=flights.find(y=>y.id==editing);if(old&&(old.from!=x.from.toUpperCase()||old.to!=x.to.toUpperCase())&&found.a===old.a){delete x.km;delete x.a;delete x.b}
  x.from=x.from.toUpperCase();x.to=x.to.toUpperCase();
- flights=flights.filter(y=>y.id!=x.id).concat(x);save();f.reset();$('picks').innerHTML='';found={};editing=null;$('ft').textContent='Добавить рейс';render()};
+ flights=flights.filter(y=>y.id!=x.id).concat(x);save();$('dlg').close();render()};
 $('year').onchange=render;
 $('key').value=load('key','');$('key').onchange=()=>{try{localStorage.setItem('key',JSON.stringify($('key').value))}catch{}};
 $('exp').onclick=async()=>{const file=new File([JSON.stringify(flights)],'my-flights.json',{type:'application/json'});
