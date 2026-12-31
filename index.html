@@ -18,6 +18,12 @@ button{font-weight:600}.main{background:var(--acc);border-color:var(--acc);color
 .row{display:flex;gap:8px;margin-bottom:8px}
 label{display:flex;gap:8px;align-items:center;margin-top:8px}label input{width:auto}
 .link{width:auto;border:0;padding:6px 0;margin-right:16px;color:var(--acc)}
+.card{border-radius:24px;padding:18px;box-shadow:0 4px 16px #0f172922}
+#stats{background:linear-gradient(150deg,#1b0b4f,#153a82);color:#fff}#stats small{color:#c3b8ff}#stats b{font-size:26px}
+.times{display:flex;justify-content:space-between;gap:12px;margin:8px 0}.times>div+div{text-align:right}
+.times b{display:block;font-size:36px;line-height:1.1}.ok{color:#2e8b57}.late{color:#d63c2f}s{color:var(--mut);font-size:15px}
+.badge{display:inline-block;background:#f2c94c;color:#14213d;border-radius:8px;padding:2px 8px;font-weight:700}
+.pick{margin-bottom:8px;text-align:left}
 </style></head><body>
 <h1>Мои рейсы</h1>
 <select id="year"></select>
@@ -27,7 +33,7 @@ label{display:flex;gap:8px;align-items:center;margin-top:8px}label input{width:a
 <form class="card" id="form">
 <div class="row"><input name="num" placeholder="Номер, VJ771" required><input name="date" type="date" required></div>
 <button type="button" class="main" id="find">Найти рейс</button>
-<p class="m" id="msg">Или заполните вручную:</p>
+<p class="m" id="msg">Или заполните вручную:</p><div id="picks"></div>
 <div class="row"><input name="from" placeholder="Откуда (HAN)" required maxlength="3"><input name="to" placeholder="Куда (CXR)" required maxlength="3"></div>
 <div class="row"><input name="fromCity" placeholder="Город вылета"><input name="toCity" placeholder="Город прилёта"></div>
 <div class="row"><input name="dep" placeholder="Вылет 21:15"><input name="arr" placeholder="Посадка 23:05"></div>
@@ -59,46 +65,68 @@ function render(){
  $('stats').innerHTML=stat(list.length,'рейсов')+stat(Math.round(list.reduce((s,x)=>s+km(x),0)).toLocaleString('ru'),'км')+stat(Math.floor(mins/60)+' ч '+mins%60+' м','в воздухе')+stat(new Set(list.flatMap(x=>[x.from,x.to])).size,'аэропортов')+stat(new Set(list.map(x=>x.airline).filter(Boolean)).size,'авиакомпаний');
  const trans=new Set(list.filter(x=>x.transit).map(x=>city(x,'to'))), seen=new Set();
  list.forEach(x=>{if(!x.transit)seen.add(city(x,'to'));if(!trans.has(city(x,'from')))seen.add(city(x,'from'))});
- $('cities').innerHTML=`<b>Была в городе: ${seen.size}</b><div>${esc([...seen].join(', '))}</div><p class="m">Только транзит: ${esc([...trans].filter(c=>!seen.has(c)).join(', ')||'нет')}</p>`;
- $('list').innerHTML=list.map(x=>`<div class="card"><small>${esc(x.date.split('-').reverse().join('.'))}, ${esc(x.num)} ${esc(x.airline)}</small>
- <div class="route">${esc(x.from)}<i></i>${esc(x.to)}</div>
- <div>${esc(city(x,'from'))} ${esc(x.dep)}, ${esc(city(x,'to'))} ${esc(x.arr)}</div>
- <small>${esc([x.plane,x.reg,x.min&&x.min+' мин'].filter(Boolean).join(', '))}</small>
+ const stops=list.filter(x=>x.transit);
+ $('cities').innerHTML=`<b>Была в городе: ${seen.size}</b><div>${esc([...seen].join(', '))}</div><p><b>Транзитных остановок: ${stops.length}</b><br><span class="m">${esc(stops.map(x=>city(x,'to')+' '+x.date.split('-').reverse().join('.')).join(', ')||'пока нет')}</span></p>`;
+ $('list').innerHTML=list.map(x=>`<div class="card"><small>${esc(x.airline)} ${esc(x.num)}, ${esc(x.date.split('-').reverse().join('.'))}</small>
+ <div class="route">${esc(city(x,'from'))}<i></i>${esc(city(x,'to'))}</div>
+ ${x.status?`<div class="m">Статус: ${esc(x.status)}</div>`:''}
+ <div class="times">${side(x,'from','dep','sdep','tdep','gate')}${side(x,'to','arr','sarr','tarr','')}</div>
+ ${x.belt?`<span class="badge">Багаж: лента ${esc(x.belt)}</span><br>`:''}
+ <small>${esc([x.min&&Math.floor(x.min/60)+' ч '+x.min%60+' м',Math.round(km(x))+' км',x.plane,x.reg].filter(Boolean).join(', '))}</small>
  <label><input type="checkbox" data-t="${x.id}"${x.transit?' checked':''}>Транзит в ${esc(city(x,'to'))}</label>
- <button class="link" data-e="${x.id}">Изменить</button><button class="link" data-d="${x.id}">Удалить</button></div>`).join('')||'<p class="m">Пока пусто. Добавьте рейс или загрузите копию.</p>';
+ <button class="link" data-r="${x.id}">Обновить с табло</button><button class="link" data-e="${x.id}">Изменить</button><button class="link" data-d="${x.id}">Удалить</button></div>`).join('')||'<p class="m">Пока пусто. Добавьте рейс или загрузите копию.</p>';
 }
-$('list').onclick=e=>{const {t,e:ed,d}=e.target.dataset, x=flights.find(x=>x.id==(t||ed||d));if(!x)return;
+function side(x,end,t,st,term,gate){
+ let cls='',old='',note='';
+ if(x[t]&&x[st]){const m=v=>+v.slice(0,2)*60+ +v.slice(3,5);const d=(m(x[t])-m(x[st])+2160)%1440-720;cls=d>0?'late':'ok';if(d){old=`<s>${esc(x[st])}</s>`;note=(d>0?'позже на ':'раньше на ')+Math.abs(d)+' мин'}}
+ return `<div><small>${esc(x[end])}</small><b class="${cls}">${esc(x[t]||'--:--')}</b>${old} <small class="${cls}">${note}</small><br><small>${esc([x[term]&&'Терминал '+x[term],gate&&x[gate]&&'выход '+x[gate]].filter(Boolean).join(', '))}</small></div>`;
+}
+$('list').onclick=async e=>{const r=e.target.dataset.r;if(r)return refresh(flights.find(x=>x.id==r),e.target);const {t,e:ed,d}=e.target.dataset, x=flights.find(x=>x.id==(t||ed||d));if(!x)return;
  if(t){x.transit=e.target.checked}
  else if(d){if(e.target.textContent!='Точно удалить?'){e.target.textContent='Точно удалить?';return}flights=flights.filter(y=>y!==x)}
  else{editing=x.id;found={km:x.km,a:x.a,b:x.b};for(const k of E)if(k.name)k.type=='checkbox'?k.checked=!!x[k.name]:k.value=x[k.name]??'';$('ft').textContent='Изменить рейс';$('ft').scrollIntoView();return}
  save();render()};
+async function lookup(num,date){
+ const key=$('key').value.trim();
+ if(!key)throw 'Сначала вставьте ключ в «Настройках» внизу.';
+ const r=await fetch(`https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(num.replace(/\s/g,'').toUpperCase())}/${date}?dateLocalRole=Departure`,{headers:{'x-rapidapi-key':key,'x-rapidapi-host':'aerodatabox.p.rapidapi.com'}});
+ if(r.status==204)return [];
+ if(!r.ok)throw 'Ошибка '+r.status+': проверьте ключ, подписку и лимит.';
+ return (await r.json()).map(parse);
+}
+function parse(x){
+ const P=x.departure,A=x.arrival,sch=s=>s.scheduledTime||{},t=s=>s.runwayTime||s.revisedTime||sch(s);
+ const ll=s=>s.airport.location&&[s.airport.location.lat,s.airport.location.lon], hm=v=>v.local?.slice(11,16);
+ const ms=new Date(t(A).utc?.replace(' ','T'))-new Date(t(P).utc?.replace(' ','T'));
+ const o={from:P.airport.iata,to:A.airport.iata,fromCity:AP[P.airport.iata]?.[2]||P.airport.municipalityName,toCity:AP[A.airport.iata]?.[2]||A.airport.municipalityName,
+ dep:hm(t(P)),arr:hm(t(A)),sdep:hm(sch(P)),sarr:hm(sch(A)),tdep:P.terminal,tarr:A.terminal,gate:P.gate,belt:A.baggageBelt,status:x.status,
+ airline:x.airline?.name,plane:x.aircraft?.model,reg:x.aircraft?.reg,min:ms>0?ms/60000:'',km:x.greatCircleDistance?.km,a:ll(P),b:ll(A)};
+ return Object.fromEntries(Object.entries(o).filter(([k,v])=>v!=null&&v!==''));
+}
+const say=t=>$('msg').textContent=t;
+function apply(o){for(const k of E)if(k.name&&!['num','date','transit'].includes(k.name))k.value=o[k.name]??'';found=o;$('picks').innerHTML='';say('Проверьте и сохраните.')}
 $('find').onclick=async()=>{
- const key=$('key').value.trim(), n=E.num.value.replace(/\s/g,'').toUpperCase(), d=E.date.value;
- const say=t=>$('msg').textContent=t;
- if(!key)return say('Сначала вставьте ключ в «Настройках» внизу.');
- if(!n||!d)return say('Укажите номер рейса и дату.');
- say('Ищу…');
- try{
-  const r=await fetch(`https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(n)}/${d}?dateLocalRole=Departure`,{headers:{'x-rapidapi-key':key,'x-rapidapi-host':'aerodatabox.p.rapidapi.com'}});
-  if(r.status==204)return say('Рейс не найден. Заполните вручную.');
-  if(!r.ok)return say('Ошибка '+r.status+': проверьте ключ, подписку и лимит.');
-  const all=await r.json(), from=E.from.value.toUpperCase(), x=all.find(q=>q.departure.airport.iata==from)||all[0];
-  if(!x)return say('Рейс не найден. Заполните вручную.');
-  const P=x.departure,A=x.arrival,t=s=>s.runwayTime||s.revisedTime||s.scheduledTime||{};
-  const ll=s=>s.airport.location&&[s.airport.location.lat,s.airport.location.lon];
-  const set=(k,v)=>E[k].value=v??'';
-  set('from',P.airport.iata);set('to',A.airport.iata);set('fromCity',AP[P.airport.iata]?.[2]||P.airport.municipalityName);set('toCity',AP[A.airport.iata]?.[2]||A.airport.municipalityName);
-  set('dep',t(P).local?.slice(11,16));set('arr',t(A).local?.slice(11,16));set('airline',x.airline?.name);set('plane',x.aircraft?.model);set('reg',x.aircraft?.reg);
-  const ms=new Date(t(A).utc?.replace(' ','T'))-new Date(t(P).utc?.replace(' ','T'));set('min',ms>0?ms/60000:'');
-  found={km:x.greatCircleDistance?.km,a:ll(P),b:ll(A)};
-  say(all.length>1?'Найдено несколько участков: проверьте, тот ли.':'Нашла. Проверьте и сохраните.');
- }catch{say('Не получилось связаться с сервисом. Проверьте интернет.')}
+ if(!E.num.value||!E.date.value)return say('Укажите номер рейса и дату.');
+ say('Ищу…');$('picks').innerHTML='';
+ try{const all=await lookup(E.num.value,E.date.value);
+  if(!all.length)return say('Рейс не найден. Заполните вручную.');
+  if(all.length==1)return apply(all[0]);
+  say('Под этим номером несколько участков, выберите свой:');
+  all.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='pick';b.textContent=`${o.fromCity||o.from} ${o.dep||''} → ${o.toCity||o.to} ${o.arr||''}`;b.onclick=()=>apply(o);$('picks').append(b)});
+ }catch(e){say(typeof e=='string'?e:'Не получилось связаться с сервисом.')}
 };
+async function refresh(x,btn){
+ btn.textContent='Обновляю…';
+ try{const o=(await lookup(x.num,x.date)).find(o=>o.from==x.from&&o.to==x.to);
+  if(!o){btn.textContent='Сервис не нашёл этот рейс';return}
+  Object.assign(x,o);save();render();
+ }catch(e){btn.textContent=typeof e=='string'?e:'Нет связи с сервисом'}
+}
 f.onsubmit=e=>{e.preventDefault();
- const x={id:editing||Date.now(),...found,...Object.fromEntries(new FormData(f)),transit:E.transit.checked};
+ const prev=flights.find(y=>y.id==editing);const x={...prev,id:editing||Date.now(),...found,...Object.fromEntries(new FormData(f)),transit:E.transit.checked};
  const old=flights.find(y=>y.id==editing);if(old&&(old.from!=x.from.toUpperCase()||old.to!=x.to.toUpperCase())&&found.a===old.a){delete x.km;delete x.a;delete x.b}
  x.from=x.from.toUpperCase();x.to=x.to.toUpperCase();
- flights=flights.filter(y=>y.id!=x.id).concat(x);save();f.reset();found={};editing=null;$('ft').textContent='Добавить рейс';render()};
+ flights=flights.filter(y=>y.id!=x.id).concat(x);save();f.reset();$('picks').innerHTML='';found={};editing=null;$('ft').textContent='Добавить рейс';render()};
 $('year').onchange=render;
 $('key').value=load('key','');$('key').onchange=()=>{try{localStorage.setItem('key',JSON.stringify($('key').value))}catch{}};
 $('exp').onclick=async()=>{const file=new File([JSON.stringify(flights)],'my-flights.json',{type:'application/json'});
