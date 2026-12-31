@@ -1,0 +1,110 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Мои рейсы">
+<title>Мои рейсы</title>
+<style>
+:root{color-scheme:light;--bg:#e9eef5;--card:#fff;--ink:#14213d;--mut:#64708a;--acc:#d9480f;--line:#cdd5e3}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1729;--card:#1a2540;--ink:#eef2fb;--mut:#9aa6c2;--acc:#ff8a4c;--line:#33415f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 14px calc(env(safe-area-inset-bottom) + 30px)}
+h1{margin:0 0 12px;font-size:30px}h2{font-size:18px;margin:22px 0 8px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stats b{display:block;font-size:22px}
+small,.m{color:var(--mut)}
+.route{display:flex;justify-content:space-between;align-items:center;font-size:26px;font-weight:700}
+.route i{flex:1;border-top:2px dashed var(--line);margin:0 10px}
+input,button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%;min-width:0}
+button{font-weight:600}.main{background:var(--acc);border-color:var(--acc);color:var(--card)}
+.row{display:flex;gap:8px;margin-bottom:8px}
+label{display:flex;gap:8px;align-items:center;margin-top:8px}label input{width:auto}
+.link{width:auto;border:0;padding:6px 0;margin-right:16px;color:var(--acc)}
+</style></head><body>
+<h1>Мои рейсы</h1>
+<select id="year"></select>
+<div class="card stats" id="stats" style="margin-top:10px"></div>
+<div class="card" id="cities"></div>
+<h2 id="ft">Добавить рейс</h2>
+<form class="card" id="form">
+<div class="row"><input name="num" placeholder="Номер, VJ771" required><input name="date" type="date" required></div>
+<button type="button" class="main" id="find">Найти рейс</button>
+<p class="m" id="msg">Или заполните вручную:</p>
+<div class="row"><input name="from" placeholder="Откуда (HAN)" required maxlength="3"><input name="to" placeholder="Куда (CXR)" required maxlength="3"></div>
+<div class="row"><input name="fromCity" placeholder="Город вылета"><input name="toCity" placeholder="Город прилёта"></div>
+<div class="row"><input name="dep" placeholder="Вылет 21:15"><input name="arr" placeholder="Посадка 23:05"></div>
+<div class="row"><input name="airline" placeholder="Авиакомпания"><input name="plane" placeholder="Тип борта"></div>
+<div class="row"><input name="reg" placeholder="Бортовой номер"><input name="min" type="number" placeholder="Минут в пути"></div>
+<label><input type="checkbox" name="transit">Город прилёта — транзит, в город не выходила</label>
+<div class="row" style="margin-top:10px"><button class="main">Сохранить рейс</button></div>
+</form>
+<h2>Рейсы</h2><div id="list"></div>
+<h2>Настройки</h2>
+<div class="card"><input id="key" type="password" placeholder="Ключ RapidAPI (AeroDataBox)">
+<div class="row" style="margin-top:8px"><button id="exp">Сохранить копию</button><button id="imp">Загрузить копию</button></div>
+<input type="file" id="file" accept=".json" hidden></div>
+<script>
+const $=id=>document.getElementById(id), f=$('form'), E=f.elements;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const AP={HAN:[21.22,105.81,'Ханой'],CXR:[12,109.22,'Нячанг'],HKG:[22.31,113.91,'Гонконг'],CAN:[23.39,113.3,'Гуанчжоу'],BKK:[13.69,100.75,'Бангкок'],DMK:[13.91,100.61,'Бангкок'],SGN:[10.82,106.66,'Хошимин'],KTI:[11.36,104.92,'Пномпень'],VTE:[17.99,102.56,'Вьентьян']};
+let flights=load('flights',[]), found={}, editing=null;
+const save=()=>{try{localStorage.setItem('flights',JSON.stringify(flights))}catch{alert('Не удалось сохранить')}};
+const km=x=>{if(x.km)return x.km;const a=x.a||AP[x.from],b=x.b||AP[x.to];if(!a||!b)return 0;const r=Math.PI/180,h=Math.sin((b[0]-a[0])*r/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2;return 12742*Math.asin(Math.sqrt(h))};
+const city=(x,s)=>x[s+'City']||AP[x[s]]?.[2]||x[s];
+function render(){
+ const years=[...new Set(flights.map(x=>x.date.slice(0,4)))].sort().reverse(), cur=$('year').value;
+ $('year').innerHTML='<option value="">За всё время</option>'+years.map(y=>`<option${y==cur?' selected':''}>${y}</option>`).join('');
+ const list=flights.filter(x=>x.date.startsWith($('year').value)).sort((a,b)=>(b.date+b.dep).localeCompare(a.date+a.dep));
+ const mins=list.reduce((s,x)=>s+(+x.min||0),0);
+ const stat=(v,n)=>`<div><b>${v}</b><small>${n}</small></div>`;
+ $('stats').innerHTML=stat(list.length,'рейсов')+stat(Math.round(list.reduce((s,x)=>s+km(x),0)).toLocaleString('ru'),'км')+stat(Math.floor(mins/60)+' ч '+mins%60+' м','в воздухе')+stat(new Set(list.flatMap(x=>[x.from,x.to])).size,'аэропортов')+stat(new Set(list.map(x=>x.airline).filter(Boolean)).size,'авиакомпаний');
+ const trans=new Set(list.filter(x=>x.transit).map(x=>city(x,'to'))), seen=new Set();
+ list.forEach(x=>{if(!x.transit)seen.add(city(x,'to'));if(!trans.has(city(x,'from')))seen.add(city(x,'from'))});
+ $('cities').innerHTML=`<b>Была в городе: ${seen.size}</b><div>${esc([...seen].join(', '))}</div><p class="m">Только транзит: ${esc([...trans].filter(c=>!seen.has(c)).join(', ')||'нет')}</p>`;
+ $('list').innerHTML=list.map(x=>`<div class="card"><small>${esc(x.date.split('-').reverse().join('.'))}, ${esc(x.num)} ${esc(x.airline)}</small>
+ <div class="route">${esc(x.from)}<i></i>${esc(x.to)}</div>
+ <div>${esc(city(x,'from'))} ${esc(x.dep)}, ${esc(city(x,'to'))} ${esc(x.arr)}</div>
+ <small>${esc([x.plane,x.reg,x.min&&x.min+' мин'].filter(Boolean).join(', '))}</small>
+ <label><input type="checkbox" data-t="${x.id}"${x.transit?' checked':''}>Транзит в ${esc(city(x,'to'))}</label>
+ <button class="link" data-e="${x.id}">Изменить</button><button class="link" data-d="${x.id}">Удалить</button></div>`).join('')||'<p class="m">Пока пусто. Добавьте рейс или загрузите копию.</p>';
+}
+$('list').onclick=e=>{const {t,e:ed,d}=e.target.dataset, x=flights.find(x=>x.id==(t||ed||d));if(!x)return;
+ if(t){x.transit=e.target.checked}
+ else if(d){if(e.target.textContent!='Точно удалить?'){e.target.textContent='Точно удалить?';return}flights=flights.filter(y=>y!==x)}
+ else{editing=x.id;found={km:x.km,a:x.a,b:x.b};for(const k of E)if(k.name)k.type=='checkbox'?k.checked=!!x[k.name]:k.value=x[k.name]??'';$('ft').textContent='Изменить рейс';$('ft').scrollIntoView();return}
+ save();render()};
+$('find').onclick=async()=>{
+ const key=$('key').value.trim(), n=E.num.value.replace(/\s/g,'').toUpperCase(), d=E.date.value;
+ const say=t=>$('msg').textContent=t;
+ if(!key)return say('Сначала вставьте ключ в «Настройках» внизу.');
+ if(!n||!d)return say('Укажите номер рейса и дату.');
+ say('Ищу…');
+ try{
+  const r=await fetch(`https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(n)}/${d}?dateLocalRole=Departure`,{headers:{'x-rapidapi-key':key,'x-rapidapi-host':'aerodatabox.p.rapidapi.com'}});
+  if(r.status==204)return say('Рейс не найден. Заполните вручную.');
+  if(!r.ok)return say('Ошибка '+r.status+': проверьте ключ, подписку и лимит.');
+  const all=await r.json(), from=E.from.value.toUpperCase(), x=all.find(q=>q.departure.airport.iata==from)||all[0];
+  if(!x)return say('Рейс не найден. Заполните вручную.');
+  const P=x.departure,A=x.arrival,t=s=>s.runwayTime||s.revisedTime||s.scheduledTime||{};
+  const ll=s=>s.airport.location&&[s.airport.location.lat,s.airport.location.lon];
+  const set=(k,v)=>E[k].value=v??'';
+  set('from',P.airport.iata);set('to',A.airport.iata);set('fromCity',AP[P.airport.iata]?.[2]||P.airport.municipalityName);set('toCity',AP[A.airport.iata]?.[2]||A.airport.municipalityName);
+  set('dep',t(P).local?.slice(11,16));set('arr',t(A).local?.slice(11,16));set('airline',x.airline?.name);set('plane',x.aircraft?.model);set('reg',x.aircraft?.reg);
+  const ms=new Date(t(A).utc?.replace(' ','T'))-new Date(t(P).utc?.replace(' ','T'));set('min',ms>0?ms/60000:'');
+  found={km:x.greatCircleDistance?.km,a:ll(P),b:ll(A)};
+  say(all.length>1?'Найдено несколько участков: проверьте, тот ли.':'Нашла. Проверьте и сохраните.');
+ }catch{say('Не получилось связаться с сервисом. Проверьте интернет.')}
+};
+f.onsubmit=e=>{e.preventDefault();
+ const x={id:editing||Date.now(),...found,...Object.fromEntries(new FormData(f)),transit:E.transit.checked};
+ const old=flights.find(y=>y.id==editing);if(old&&(old.from!=x.from.toUpperCase()||old.to!=x.to.toUpperCase())&&found.a===old.a){delete x.km;delete x.a;delete x.b}
+ x.from=x.from.toUpperCase();x.to=x.to.toUpperCase();
+ flights=flights.filter(y=>y.id!=x.id).concat(x);save();f.reset();found={};editing=null;$('ft').textContent='Добавить рейс';render()};
+$('year').onchange=render;
+$('key').value=load('key','');$('key').onchange=()=>{try{localStorage.setItem('key',JSON.stringify($('key').value))}catch{}};
+$('exp').onclick=async()=>{const file=new File([JSON.stringify(flights)],'my-flights.json',{type:'application/json'});
+ if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]})}catch{}}
+ else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click()}};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{const add=JSON.parse(await e.target.files[0].text());const m=new Map(flights.concat(add).map(x=>[x.id,x]));flights=[...m.values()];save();render()}catch{alert('Это не файл копии')}e.target.value=''};
+render();
+</script></body></html>
